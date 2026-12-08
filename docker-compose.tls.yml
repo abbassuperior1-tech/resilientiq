@@ -1,0 +1,8 @@
+# ./gen_certs.sh && docker compose -f docker-compose.yml -f docker-compose.tls.yml up --build
+services:
+  mosquitto:
+    volumes: ["./docker/mosquitto-entrypoint.sh:/entrypoint.sh:ro", "./mosquitto.tls.conf:/mosquitto/config/mosquitto.conf:ro", "./mosquitto.acl:/mosquitto/config/acl:ro", "mqdata:/mosquitto/data", "./certs:/mosquitto/certs-src:ro"]
+    healthcheck: {test: ["CMD-SHELL", "[ \"$$(stat -c %a /mosquitto/data/tls/server.key)\" = 600 ] && mosquitto_sub -h localhost -p 8883 --cafile /mosquitto/data/tls/ca.crt -u riq-health -P \"$$HEALTH_PASS\" -t '$$SYS/broker/uptime' -C 1 -W 8 >/dev/null || exit 1"], interval: 10s, timeout: 10s, retries: 5, start_period: 10s}
+  gateway:
+    environment: {MQTT_PORT: "8883", MQTT_TLS_CA: /certs/ca.crt}
+    volumes: ["riqdata:/data", "./certs/ca.crt:/certs/ca.crt:ro"]

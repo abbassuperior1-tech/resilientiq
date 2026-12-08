@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ResilientIQ</title>
+<style>
+:root{--bg:#0a1226;--pn:#111c38;--ln:#1f2d52;--tx:#e6edf9;--mu:#8b9bc2;--cy:#22d3c5;--in:#818cf8;--am:#f5b942;--rd:#f87171}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:14px 22px;border-bottom:1px solid var(--ln)}
+h1{font-size:18px;margin:0}h1 b{color:var(--cy)}h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin:0 0 10px}
+.pill{padding:3px 10px;border-radius:99px;font-size:12px;border:1px solid var(--ln)}.ok{color:var(--cy)}.warn{color:var(--am)}.bad{color:var(--rd)}
+main{display:grid;gap:14px;padding:18px 22px;grid-template-columns:repeat(12,1fr)}section{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:14px;min-width:0}
+.c12{grid-column:span 12}.c8{grid-column:span 8}.c4{grid-column:span 4}.c6{grid-column:span 6}
+@media(max-width:900px){.c8,.c4,.c6{grid-column:span 12}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.t{border-left:3px solid var(--in);padding:2px 10px}.t span{display:block;color:var(--mu);font-size:11px}.t b{font-size:22px}
+button,select,input{background:#16244a;color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:6px 10px;font:inherit}button{cursor:pointer}button:hover{border-color:var(--cy)}button.d{border-color:var(--rd)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}label{color:var(--mu)}
+.sc{overflow:auto;max-height:300px}table{width:100%;border-collapse:collapse;font-size:12.5px}th{color:var(--mu);text-align:left;font-weight:500;position:sticky;top:0;background:var(--pn)}td,th{padding:4px 8px;border-bottom:1px solid var(--ln);white-space:nowrap}
+.al{color:var(--rd);font-weight:600}.lt{color:var(--am)}svg{width:100%;height:90px}
+</style></head><body>
+<header><h1>Resilient<b>IQ</b></h1><span id=brk class=pill>broker: …</span><span id=rec class=pill style="display:none" >recovering</span><span class=pill id=mult></span><span style="color:var(--mu);margin-left:auto">IoT messaging with disconnection recovery</span></header>
+<main>
+<section class=c12><div class=tiles id=tiles></div></section>
+<section class=c4><h2>Controls</h2>
+<div class=row><label>Sensors QoS</label><select id=qos><option>0<option selected>1<option>2</select><button onclick="post('/api/sensors/start',{n:4,qos:+qos.value,interval:.5})">Start 4 sensors</button><button onclick="post('/api/sensors/stop')">Stop</button></div>
+<div class=row><button class=d onclick="post('/api/gateway/disconnect')">Disconnect gateway</button><button onclick="post('/api/gateway/reconnect')">Reconnect</button><button onclick="post('/api/alert')">Trigger urgent alert</button></div>
+<div class=row><label><input type=checkbox id=ad onchange="post('/api/config',{adapt:ad.checked})"> adaptive reporting</label><label><input type=checkbox id=pr onchange="post('/api/config',{priority:pr.checked})"> alert priority</label></div>
+<div class=row><label>Gateway delay ms/msg</label><input id=pm type=number min=0 value=0 style="width:70px"><button onclick="post('/api/config',{proc_ms:+pm.value})">Apply</button></div>
+<div id=err class=bad></div></section>
+<section class=c8><h2>Gateway queue depth (last 2 min) &amp; reporting multiplier</h2><svg id=sp viewBox="0 0 600 90" preserveAspectRatio=none></svg></section>
+<section class=c6><h2>Sensors</h2><div class=sc><table id=dev></table></div></section>
+<section class=c6><h2>Recovery &amp; system timeline</h2><div class=sc><table id=evs></table></div></section>
+<section class=c12><h2>Messages</h2><div class=sc><table id=msg></table></div></section>
+<section class=c12><h2>Experiment results (from real runs)</h2><div class=sc><table id=exp></table></div></section>
+</main><script>
+const $=i=>document.getElementById(i),f=(t)=>new Date(t*1e3).toLocaleTimeString();
+async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json',...HD()},body:JSON.stringify(b||{})});let d={};try{d=await r.json()}catch(e){}$('err').textContent=r.ok?'':(typeof d.detail=='string'?d.detail:JSON.stringify(d.detail))||('HTTP '+r.status)}catch(e){$('err').textContent='request failed: '+e.message}}
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const T=(h,r)=>'<tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+r.map(x=>'<tr>'+x.map(c=>'<td>'+(c&&c.h!==undefined?c.h:E(c))+'</td>').join('')+'</tr>').join('');
+let TOK=sessionStorage.getItem('riq_token')||'';const HD=()=>TOK?{'X-API-Key':TOK}:{};
+const J=async u=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),4000);try{const r=await fetch(u,{headers:HD(),signal:ac.signal});if(r.status==401){await askTok();throw new Error('unauthorized')}if(!r.ok)throw new Error(u+' -> HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}};
+let askP=null;const askTok=()=>askP||(askP=Promise.resolve().then(()=>{TOK=prompt('API token')||'';sessionStorage.setItem('riq_token',TOK)}).finally(()=>{askP=null}));  // one prompt for parallel 401s
+let busy=false;
+async function tick(){if(busy||document.hidden)return;busy=true;try{
+const [s,m,e,h,x]=await Promise.all([J('/api/summary'),J('/api/messages?limit=40'),J('/api/events?limit=30'),J('/api/history'),J('/api/experiments')]);
+$('brk').textContent='broker: '+s.broker;$('brk').className='pill '+(s.broker=='connected'?'ok':'bad');$('rec').style.display=s.recovering?'':'none';$('rec').className='pill warn';$('mult').textContent='reporting ×'+s.mult;
+$('ad').checked=s.adapt;$('pr').checked=s.priority;
+const del=s.arrivals?((s.unique/(s.unique+s.gaps))*100).toFixed(1)+'%':'–';
+$('tiles').innerHTML=[['Stored (unique)',s.unique],['Arrivals',s.arrivals],['Duplicate arrivals',s.duplicates],['Missing seq (gaps)',s.gaps],['Delayed/recovered',s.late],['Urgent alerts',s.alerts],['Duplicate rate',s.arrivals?(100*s.duplicates/s.arrivals).toFixed(1)+'%':'-'],['Dead-lettered',s.dead],['Queue depth',s.queue_depth],['Gap-free (observed seq range)',del]].map(a=>`<div class=t><span>${a[0]}</span><b>${a[1]}</b></div>`).join('');
+$('dev').innerHTML=T(['Run','Device','Last value','Seq','Stored','Last seen'],s.devices.map(d=>[d.run,d.device,d.val,d.seq,d.n,f(d.last)]));
+$('msg').innerHTML=T(['Stored at','Run','Device','Seq','Type','Value','QoS','Delay s','Status'],m.map(r=>[f(r.stored_ts),r.run,r.device,r.seq,r.kind=='alert'?{h:'<span class=al>ALERT</span>'}:'telemetry',r.value,r.qos,r.delay.toFixed(3),{h:r.late?'<span class=lt>delayed/recovered</span>':'on time'}]));
+$('evs').innerHTML=T(['Time','Event','Detail'],e.map(r=>[f(r.ts),r.type,r.detail]));
+const mx=Math.max(10,...h.map(p=>p.depth));$('sp').innerHTML=`<polyline fill=none stroke="#22d3c5" stroke-width=2 points="${h.map((p,i)=>(i*600/Math.max(h.length-1,1))+','+(88-p.depth/mx*84)).join(' ')}"/><polyline fill=none stroke="#f5b942" stroke-width=1.5 stroke-dasharray=4 points="${h.map((p,i)=>(i*600/Math.max(h.length-1,1))+','+(88-p.mult/8*84)).join(' ')}"/>`;
+$('exp').innerHTML=T(['Experiment','Case','QoS','Generated','Stored','Missing','Dup arrivals','Delivery %','Tel. latency avg/p95 s','Alert latency avg/max s','Max queue','Recovery'],x.map(r=>{const c=JSON.parse(r.result),a=c.alert_latency,t=c.telemetry_latency;return[r.name,c.label,c.qos,c.generated,c.unique_stored,c.missing,c.duplicates,c.delivery_pct,t.avg+' / '+t.p95,a.avg?a.avg+' / '+a.max:'–',c.max_queue,c.events.map(z=>JSON.parse(z).recovery_s+'s').join(',')||'–']}));
+}catch(err){$('brk').textContent='API unreachable';$('brk').className='pill bad';$('err').textContent=err.message}finally{busy=false}}
+tick();setInterval(tick,1000);
+</script></body></html>

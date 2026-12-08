@@ -1,0 +1,12 @@
+user riq-gateway
+topic read riq/+/telemetry
+topic read riq/+/alert
+topic readwrite riq/control/#
+
+user riq-health
+topic read $SYS/broker/uptime
+
+# per-device sensor users: username == device id, so a sensor can only publish under its OWN topic
+pattern write riq/%u/telemetry
+pattern write riq/%u/alert
+pattern read riq/control/#

@@ -1,0 +1,37 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      GW_PASS: "${MQTT_GW_PASS:?set MQTT_GW_PASS}"
+      HEALTH_PASS: "${MQTT_HEALTH_PASS:?set MQTT_HEALTH_PASS}"
+      SN_SECRET: "${MQTT_SENSOR_SECRET:?set MQTT_SENSOR_SECRET}"
+      SENSOR_IDS: "${MQTT_SENSOR_IDS:-s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16}"
+    volumes: ["./docker/mosquitto-entrypoint.sh:/entrypoint.sh:ro", "./mosquitto.docker.conf:/mosquitto/config/mosquitto.conf:ro", "./mosquitto.acl:/mosquitto/config/acl:ro", "mqdata:/mosquitto/data"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
+    healthcheck: {test: ["CMD-SHELL", "mosquitto_sub -h localhost -u riq-health -P \"$$HEALTH_PASS\" -t '$$SYS/broker/uptime' -C 1 -W 8 >/dev/null || exit 1"], interval: 10s, timeout: 10s, retries: 5, start_period: 10s}
+  gateway:
+    build: .
+    restart: unless-stopped
+    depends_on: {mosquitto: {condition: service_healthy}}
+    environment:
+      RIQ_ENV: production
+      RIQ_MAX_SENSORS: "16"
+      RIQ_API_TOKEN: "${RIQ_API_TOKEN:?set RIQ_API_TOKEN (>=16 chars)}"
+      MQTT_USER: riq-gateway
+      MQTT_PASS: "${MQTT_GW_PASS:?set MQTT_GW_PASS}"
+      MQTT_SENSOR_SECRET: "${MQTT_SENSOR_SECRET:?set MQTT_SENSOR_SECRET}"
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["riqdata:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    stop_grace_period: 40s
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/api/ready')"], interval: 10s, timeout: 5s, retries: 5, start_period: 15s}
+volumes: {mqdata: {}, riqdata: {}}
